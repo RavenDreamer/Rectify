@@ -891,16 +891,11 @@ namespace RectifyUtils
 				vertNodes.Add(node);
 			}
 
-			//we always do links with no intersections. store them now for later.
-			var isolatedVertEdges = new List<RectEdge>();
-
 			//nodes created, now set connections from U(horizontal) -> V(vertical).
 			//for each edge in horizEdges or vertEdges, if they intersect or share a vertex, a connection exists
 			//check for intersection
 			foreach (RectFlowNode vNode in vertNodes)
 			{
-				bool isReachable = false;
-
 				foreach (RectFlowNode hNode in horizNodes)
 				{
 					//check for shared vertices
@@ -911,25 +906,14 @@ namespace RectifyUtils
 					{
 						//share a vertex, so add a link from vert to horiz.
 						hNode.AddLink(vNode);
-						isReachable = true;
 					}
 					else if (LineSegmentsIntersect(vNode.Edge, hNode.Edge))
 					{
 						//intersect, so add a link from vert to horiz.
 						hNode.AddLink(vNode);
-						isReachable = true;
 					}
 				}
-
-				if (isReachable == false)
-				{
-					//node is isolated
-					isolatedVertEdges.Add(vNode.Edge);
-				}
 			}
-
-			//we always do links with no intersections. store them now for later.
-			var isolatedHorizEdges = horizNodes.FindAll(rfn => rfn.DestinationNodes.Count == 0).Select(e => e.Edge);
 
 			//Perform maximum Flow algorithm. This will modify the data in-place.
 			CalculateMaximumFlow(sourceNode, sinkNode);
@@ -956,26 +940,19 @@ namespace RectifyUtils
 			var uList = maxMatching.Select(ree => ree.FirstEdge);//maxmatching is <horizontal, vertical>, so only need to look for the firstEdge
 			List<RectFlowNode> zNodes = new List<RectFlowNode>(horizNodes.FindAll(hn => uList.Contains(hn.Edge) == false));
 
-			if (zNodes.Count == 0)
-			{
-				//edges to cut with are just U == the horizontal cuts from the matching.
-
-				return DecompFromChords(rectShape, maxMatching.ToList().Select(mm => mm.FirstEdge).ToList());
-			}
-
 			BuildBidirectionalGraph(horizNodes, vertNodes);
 
-			var zEdges = FindAlternatingPathVerts(maxMatching, zNodes);
-			//Set (min. vertex cover) == all U[horizontal] not in Z + all V[vertical] in Z
-			//if Z == empty, this means Set == U!
+			//Z = unmatched horizontals + everything reachable from them by alternating paths (empty if every horizontal is matched)
+			var zEdges = zNodes.Count == 0 ? new HashSet<RectEdge>() : FindAlternatingPathVerts(maxMatching, zNodes);
+
+			//By Koenig's theorem, the minimum vertex cover is (horizontals NOT in Z) + (verticals IN Z).
+			//We want its complement: the maximum independent set, i.e. the largest set of chords where no two
+			//intersect or share a vertex. Cutting along those minimizes the final rectangle count.
+			//Isolated chords need no special handling: isolated horizontals are unmatched (in Z) and
+			//isolated verticals are unreachable (not in Z), so both land in the independent set.
 			List<RectEdge> cuttingChords = new List<RectEdge>();
-
-			cuttingChords.AddRange(horizEdges.Where(u => zEdges.Contains(u) == false));
-			cuttingChords.AddRange(vertEdges.Where(v => zEdges.Contains(v) == true));
-
-			//and add in isolated edges
-			cuttingChords.AddRange(isolatedHorizEdges);
-			cuttingChords.AddRange(isolatedVertEdges);
+			cuttingChords.AddRange(horizEdges.Where(u => zEdges.Contains(u) == true));
+			cuttingChords.AddRange(vertEdges.Where(v => zEdges.Contains(v) == false));
 
 			return DecompFromChords(rectShape, cuttingChords);
 		}
@@ -1577,8 +1554,8 @@ namespace RectifyUtils
 
 
 		/// <summary>
-		/// Cuts the shape "rectShape" into a number of smaller shapes along the edge list. Because this list
-		/// is a minimum vertex cover, these cuts will *usually* not intersect with each other.
+		/// Cuts the shape "rectShape" into a number of smaller shapes along the edge list. The list is a
+		/// maximum independent set of chords, so no two of them intersect or share a vertex.
 		/// After the first cut, you need to look through ALL created child shapes to find where the next cut goes
 		/// 
 		/// </summary>

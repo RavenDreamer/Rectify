@@ -121,10 +121,9 @@ namespace RectifyTest
 			var subpolygons = Rectify.FirstLevelDecomposition(polygons[1]);
 
 			Assert.AreEqual(4, subpolygons.Count, "Didn't get 4 subpolygons as expected");
-			Assert.AreEqual(8, subpolygons[0].Vertices.Count, "Had wrong number of vertices for bottom stair-step shape");
-			Assert.AreEqual(4, subpolygons[2].Vertices.Count, "Had wrong number of vertices for bottom middle thin shape");
-			Assert.AreEqual(6, subpolygons[1].Vertices.Count, "Had wrong number of vertices for top bent shape");
-			Assert.AreEqual(4, subpolygons[3].Vertices.Count, "Had wrong number of vertices for squarish shape");
+			//which chords are cut (and so the order of the resulting shapes) depends on the maximum independent set chosen,
+			//so check the shapes' vertex counts without depending on their order: a stair-step (8), a bent shape (6), and two rectangles (4)
+			CollectionAssert.AreEqual(new List<int>() { 4, 4, 6, 8 }, subpolygons.Select(sp => sp.Vertices.Count).OrderBy(c => c).ToList(), "Had wrong vertex counts for the first level subpolygons");
 
 			//perimeters are traversable.
 			foreach (var sp in subpolygons)
@@ -717,7 +716,7 @@ namespace RectifyTest
 		public void BaseEdgeTest()
 		{
 			var result = Rectify.MakeRectangles(TestData.BaseEdge(), DataLayout.CodeInitializedArray);
-			Assert.AreEqual(36, result.Count, "did not make 36 total rectangles as expected");
+			Assert.AreEqual(35, result.Count, "did not make 35 total rectangles as expected");
 		}
 
 		[TestMethod]
@@ -788,7 +787,7 @@ namespace RectifyTest
 			//result = Rectify.MakeRectangles(TestData.DesertTitans(), new Position(15, 0), new Position(275, 274));
 
 			result = Rectify.MakeRectangles(TestData.DesertTitans(), DataLayout.CodeInitializedArray);
-			Assert.AreEqual(724, result.Count, "Expect 724 rectangles, probably");
+			Assert.AreEqual(671, result.Count, "Expect 671 rectangles, probably");
 
 			//let's make sure that no rectangle overlaps. That would be super sad :(
 			for (int i = 0; i < result.Count; i++)
@@ -867,26 +866,58 @@ namespace RectifyTest
 				Assert.AreEqual(4, rs.Vertices.Count, "2nd level decomp with > 4 verts");
 			}
 
-			//Assert.AreEqual(8, subpolygons[0].Vertices.Count, "Had wrong number of vertices for bottom stair-step shape");
-			//Assert.AreEqual(4, subpolygons[1].Vertices.Count, "Had wrong number of vertices for bottom middle thin shape");
-			//Assert.AreEqual(6, subpolygons[2].Vertices.Count, "Had wrong number of vertices for top bent shape");
-			//Assert.AreEqual(4, subpolygons[3].Vertices.Count, "Had wrong number of vertices for squarish shape");
+			//the rectangles must exactly tile the original shape: no overlaps, and every cell of the shape covered.
+			//(checked without depending on the order the rectangles come out in)
+			var shapeCells = new HashSet<Position>();
+			var quadrantData = RectifyDataUtils.RotateAndSwapData(TestData.BinaryConcaveShapeNoHoles());
+			for (int x = 0; x < quadrantData.GetLength(0); x++)
+			{
+				for (int y = 0; y < quadrantData.GetLength(1); y++)
+				{
+					if (quadrantData[x, y] == polygons[1].PathGroup) shapeCells.Add(new Position(x, y));
+				}
+			}
 
-			//bottom stair step shape decomps
-			Assert.AreEqual(14, subsubPolygons[0].Perimeter.Count, "Had wrong perimeter east-most bottom shape");
-			Assert.AreEqual(6, subsubPolygons[1].Perimeter.Count, "Had wrong perimeter middle bottom shape");
-			Assert.AreEqual(18, subsubPolygons[2].Perimeter.Count, "Had wrong perimeter west-most bottom shape");
+			var coveredCells = new HashSet<Position>();
+			foreach (RectShape rs in subsubPolygons)
+			{
+				var rect = new RectifyRectangle(rs);
+				for (int x = rect.Left; x < rect.Right; x++)
+				{
+					for (int y = rect.Bottom; y < rect.Top; y++)
+					{
+						Assert.IsTrue(coveredCells.Add(new Position(x, y)), "Rectangles overlap at " + x + "," + y);
+					}
+				}
+			}
+			Assert.IsTrue(shapeCells.SetEquals(coveredCells), "Rectangles do not exactly cover the original shape");
+		}
 
-			//bottom middle thin shape
-			Assert.AreEqual(22, subsubPolygons[6].Perimeter.Count, "Had wrong perimeter for bottom middle thin shape");
+		[TestMethod]
+		public void MaximumIndependentChordSetTest()
+		{
+			//a 9x9 floor (0) with four notches (1). The floor has 8 concave vertices and three cogrid chords:
+			//two vertical chords (x=3 and x=6, from y=2 to y=7) and one horizontal chord (y=4, from x=2 to x=7)
+			//that crosses both of them. The minimum vertex cover is just the horizontal chord, but the largest set of
+			//non-intersecting chords is the two vertical ones. Cutting those gives the minimum of 8 - 2 + 1 = 7 floor rectangles
+			//(cutting the horizontal chord instead gives 8).
+			int[,] data = new int[,]
+			{
+				{ 0,0,0,1,1,1,0,0,0 },
+				{ 0,0,0,1,1,1,0,0,0 },
+				{ 0,0,0,0,0,0,0,0,0 },
+				{ 1,1,0,0,0,0,0,0,0 },
+				{ 1,1,0,0,0,0,0,1,1 },
+				{ 0,0,0,0,0,0,0,0,0 },
+				{ 0,0,0,0,0,0,0,0,0 },
+				{ 0,0,0,1,1,1,0,0,0 },
+				{ 0,0,0,1,1,1,0,0,0 },
+			};
 
-			//top bent shape
-			//I wonder if these are swapping b/c Find is non deterministic?
-			Assert.AreEqual(12, subsubPolygons[3].Perimeter.Count, "Had wrong perimeter for top-most top shape");
-			Assert.AreEqual(6, subsubPolygons[4].Perimeter.Count, "Had wrong perimeter for west-most top shape");
+			var result = Rectify.MakeRectangles(data, DataLayout.CodeInitializedArray);
 
-			//squarish shape
-			Assert.AreEqual(24, subsubPolygons[5].Perimeter.Count, "Had wrong perimeter for squarsh shape");
+			//7 floor rectangles + 4 notches (each notch is already a rectangle)
+			Assert.AreEqual(11, result.Count, "Did not decompose into the minimum 11 rectangles");
 		}
 
 		[TestMethod]
