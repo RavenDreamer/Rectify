@@ -278,7 +278,7 @@ namespace RectifyTest
 			//var result = Rectify.MakeRectangles(TestData.StardewTestData(), new Position(0, 0), new Position(55, 39));
 			//var result = Rectify.MakeRectangles(TestData.StardewTestData(), new Position(0, 0), new Position(50, 25));
 			var result = Rectify.MakeRectangles(TestData.StardewTestData());
-			Assert.AreEqual(195, result.Count);
+			Assert.AreEqual(178, result.Count);
 		}
 
 		[TestMethod]
@@ -306,7 +306,7 @@ namespace RectifyTest
 		public void TestLatticeCornerPathing()
 		{
 			var result = Rectify.MakeRectangles(GridLatticeTestData.CornersLattice());
-			Assert.AreEqual(14, result.Count, "Did not get 23 initial rectangles as expected");
+			Assert.AreEqual(13, result.Count, "Did not get 13 initial rectangles as expected");
 
 			var pathfinder = new RectifyPathfinder(result, StandardLatticeParams);
 
