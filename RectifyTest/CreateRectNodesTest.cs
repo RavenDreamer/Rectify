@@ -714,6 +714,44 @@ namespace RectifyTest
 		}
 
 		[TestMethod]
+		public void Quadrant1NonSquareTest()
+		{
+			//Quadrant1 data is [x, y]. A wide grid and a tall grid of open floor should each be one rectangle covering the whole grid.
+			var wide = Rectify.MakeRectangles(new int[6, 3], DataLayout.Quadrant1);
+			Assert.AreEqual(1, wide.Count, "Wide Quadrant1 grid did not make exactly 1 rectangle");
+			Assert.AreEqual(6, wide[0].Width, "Wide Quadrant1 grid has the wrong width");
+			Assert.AreEqual(3, wide[0].Height, "Wide Quadrant1 grid has the wrong height");
+
+			var tall = Rectify.MakeRectangles(new int[3, 6], DataLayout.Quadrant1);
+			Assert.AreEqual(1, tall.Count, "Tall Quadrant1 grid did not make exactly 1 rectangle");
+			Assert.AreEqual(3, tall[0].Width, "Tall Quadrant1 grid has the wrong width");
+			Assert.AreEqual(6, tall[0].Height, "Tall Quadrant1 grid has the wrong height");
+		}
+
+		[TestMethod]
+		public void Quadrant1MatchesCodeInitializedArrayTest()
+		{
+			//the same non-square map, passed in both layouts, should produce the same rectangles
+			int[,] codeData = new int[,]
+			{
+				{ 0,0,0,0,1,1,0 },
+				{ 0,1,1,0,0,0,0 },
+				{ 0,1,0,0,0,1,0 },
+				{ 0,0,0,0,0,1,1 },
+			};
+			int[,] quadrantData = RectifyDataUtils.RotateAndSwapData(codeData);
+			Assert.AreEqual(7, quadrantData.GetLength(0), "Expected the Quadrant1 copy to be 7 wide");
+			Assert.AreEqual(4, quadrantData.GetLength(1), "Expected the Quadrant1 copy to be 4 tall");
+
+			var fromCode = Rectify.MakeRectangles(codeData, DataLayout.CodeInitializedArray);
+			var fromQuadrant = Rectify.MakeRectangles(quadrantData, DataLayout.Quadrant1);
+
+			var codeBounds = fromCode.Select(r => r.Left + "," + r.Bottom + "," + r.Right + "," + r.Top).OrderBy(s => s).ToList();
+			var quadrantBounds = fromQuadrant.Select(r => r.Left + "," + r.Bottom + "," + r.Right + "," + r.Top).OrderBy(s => s).ToList();
+			CollectionAssert.AreEqual(codeBounds, quadrantBounds, "Quadrant1 and CodeInitializedArray layouts produced different rectangles");
+		}
+
+		[TestMethod]
 		public void BaseEdgeTest()
 		{
 			var result = Rectify.MakeRectangles(TestData.BaseEdge(), DataLayout.CodeInitializedArray);
