@@ -122,15 +122,17 @@ namespace RectifyUtils
 			int maxWidth;
 			int maxHeight;
 
-			if (dataLayout == DataLayout.Lattice)
+			if (dataLayout == DataLayout.CodeInitializedArray)
 			{
-				maxWidth = data.GetLength(0);
-				maxHeight = data.GetLength(1);
+				//code-initialized arrays are [row, column] = [height, width]; they get rotated into [x, y] below
+				maxWidth = data.GetLength(1);
+				maxHeight = data.GetLength(0);
 			}
 			else
 			{
-				maxWidth = data.GetLength(1);
-				maxHeight = data.GetLength(0);
+				//Quadrant1 and Lattice data is already [x, y] = [width, height]
+				maxWidth = data.GetLength(0);
+				maxHeight = data.GetLength(1);
 			}
 
 
